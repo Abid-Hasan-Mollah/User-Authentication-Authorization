@@ -1,0 +1,99 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const dotenv = require("dotenv");
+const cors = require("cors");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const cookieParser = require("cookie-parser");
+const morgan = require("morgan");
+const mgurl = "mongodb://localhost:27017/abid"
+const app = express()
+const port = 3000
+const JWT_SECRET = "abid"
+
+// Conneted to Database 
+mongoose.connect(mgurl, { useNewUrlParser: true, useUnifiedTopology: true, }).then(() => console.log("✅ MongoDB Connected")).catch((err) => console.log("❌ DB Error:", err));
+
+app.get('/', (req, res) => { res.send("Conneted to database...") })
+
+app.use(express.json());        // Parse JSON body
+app.use(express.urlencoded({ extended: true })); // Parse form data
+
+// User Schama 
+const userScame = new mongoose.Schema({
+    name: {
+        type: String,
+        required: true
+    },
+    email: {
+        type: String,
+        required: true,
+        unique: true
+    },
+    password: {
+        type: String,
+        required: true,
+    }
+})
+
+const User = mongoose.model("User", userScame);
+
+// Controller 
+
+const Register = async (req, res) => {
+    try {
+        const { name, email, password } = req.body;
+
+        const alredyregistercheking = await User.findOne({ email })
+
+        if (alredyregistercheking) return res.status(400).send({ msg: "This email already register" })
+
+        const hashpassword = await bcrypt.hash(password, 10)
+
+        const newUser = new User({ name, email, password: hashpassword });
+        await newUser.save();
+        res.json({ msg: "User Register done..." })
+
+    } catch (error) {
+         console.error(error);
+        res.json({ msg: "Error... catching " })
+       
+        
+    }
+}
+
+const Login = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        const user = await User.findOne({ email })
+
+        if (!user) return res.status(500).json({ msg: "No Account" })
+
+        const isMatch = await bcrypt.compare(password, user.password)
+
+        if (!isMatch) return res.status(400).json({ msg: "Password doesnt match" })
+
+
+        const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: "1h" })
+        res.send({ msg: "Login Successfully" })
+
+
+    } catch (error) {
+        console.error(error);
+        res.send({ msg: "Error" })
+    }
+
+
+}
+
+
+// Route
+
+app.post("/api/reg", Register);
+app.post("/api/log", Login)
+
+
+
+
+app.listen(port, () => { console.log('Server us runing') })
